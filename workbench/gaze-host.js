@@ -16,7 +16,7 @@
   ];
   const ENGINE = { name: 'mediapipe-face-landmarker', version: '478', landmarks: 478 };
   /** 构建号：改完代码 bump 一次，index.html 的 ?v= 跟着改，旧标签页一看 console 就知道版本。 */
-  const BUILD = '20261121f';
+  const BUILD = '20261211a';
 
   const S = {
     status: 'none',      // none | ok | stale
@@ -51,6 +51,13 @@
     exclusive: false,    // 某个模块声明自己独占摄像头
     standaloneCamera: false,
     gesture: null,
+    // 引擎大资产下载进度（wasm + 模型），只用于提示，不参与状态判定
+    engineLoaded: 0,
+    engineLoading: false,
+    enginePromise: null,
+    warmBytes: null,   // Map<文件名, {bytes, type}>：预取后直接喂给 MediaPipe，避免二次下载
+    engineErr: '',
+    warmSeq: 0,      // 取消代次：+1 让进行中的预取立即停手，避免半截字节被当成完整资产
     // 工作台自身（首页/导航页）的视线订阅：不走 iframe，直接在宿主页面里用
     localSubs: new Set(),
     ovPhase: null,       // 覆盖层当前阶段：calib | validate
@@ -170,6 +177,7 @@
           ? 'env-changed'
           : 'exact';
     paintDot();
+    maybeStartInference();
     return S.status;
   }
 
@@ -323,21 +331,156 @@
     return cam;
   }
 
-  /** FaceLandmarker 单例。 */
+  /** FaceLandmarker 单例。并发调用共用同一个初始化 Promise，避免重复建引擎。 */
   async function ensureEngine() {
     if (S.faceEngine) return S.faceEngine;
-    try {
-      const mod = await import('../shared/gaze/engine/face-engine.js?v=' + BUILD + '');
-      S.faceEngine = await mod.createFaceEngine({ refineLandmarks: true });
-      S.engine = S.faceEngine;
-      return S.faceEngine;
-    } catch (e) {
-      const msg = String((e && e.message) || e);
-      if (/WebAssembly|Content Security Policy|unsafe-eval|wasm/i.test(msg)) {
-        throw fail('csp-wasm', '人脸引擎初始化失败：当前 CSP 不允许 WebAssembly。');
+    if (S.enginePromise) return S.enginePromise;
+    S.enginePromise = (async () => {
+      const origFetch = window.fetch;
+      const warmed = S.warmBytes;
+      const patched = !!(warmed && warmed.size);
+      if (patched) {
+        // MediaPipe 的 wasm loader 会绕过 HTTP 缓存再下一遍；直接把预取字节还给它。
+        window.fetch = function (input, init) {
+          const u = typeof input === 'string' ? input : (input && input.url) || '';
+          const path = u.split('?')[0];
+          for (const rec of warmed.values()) {
+            if (path.endsWith('/' + rec.name)) {
+              return Promise.resolve(new Response(rec.bytes, {
+                status: 200,
+                headers: {
+                  'Content-Type': rec.type,
+                  'Content-Length': String(rec.bytes.byteLength),
+                },
+              }));
+            }
+          }
+          return origFetch.call(this, input, init);
+        };
       }
-      throw fail('engine-init', '人脸引擎初始化失败：' + msg.slice(0, 160));
+      try {
+        const mod = await import('../shared/gaze/engine/face-engine.js?v=' + BUILD + '');
+        S.faceEngine = await mod.createFaceEngine({ refineLandmarks: true });
+        S.engine = S.faceEngine;
+        return S.faceEngine;
+      } catch (e) {
+        const msg = String((e && e.message) || e);
+        if (/WebAssembly|Content Security Policy|unsafe-eval|wasm/i.test(msg)) {
+          throw fail('csp-wasm', '人脸引擎初始化失败：当前 CSP 不允许 WebAssembly。');
+        }
+        throw fail('engine-init', '人脸引擎初始化失败：' + msg.slice(0, 160));
+      } finally {
+        if (patched) window.fetch = origFetch;
+        S.warmBytes = null;
+      }
+    })().finally(() => { S.enginePromise = null; });
+    return S.enginePromise;
+  }
+
+  /* 引擎大资产预取：wasm + 模型约 12MB。公网慢时先把字节数/百分比反馈出来，
+     避免标定页看起来「卡死」；命中 HTTP 缓存时几乎瞬时完成。
+     预取失败不阻断流程，真正的错误交给 createFaceEngine() 统一报。 */
+  let warmPromise = null;
+  let warmAt = 0;
+
+  function hasWasmSimd() {
+    try {
+      return WebAssembly.validate(new Uint8Array([
+        0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0,
+        10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
+      ]));
+    } catch (e) {
+      return false;
     }
+  }
+
+  function engineAssetURLs() {
+    const base = new URL('../', document.baseURI);
+    const wasm = hasWasmSimd() ? 'vision_wasm_internal.wasm' : 'vision_wasm_nosimd_internal.wasm';
+    return [
+      { name: wasm, type: 'application/wasm', url: new URL('draw/vendor/vision/wasm/' + wasm, base).href },
+      { name: 'face_landmarker.task', type: 'application/octet-stream', url: new URL('shared/gaze/models/face_landmarker.task', base).href },
+    ];
+  }
+
+  function setEngineLoad(loaded) {
+    S.engineLoaded = loaded;
+    const now = performance.now();
+    if (now - warmAt < 400) return;
+    warmAt = now;
+    paintDot();
+    const mb = (loaded / 1048576).toFixed(1);
+    notify(loaded >= 104857
+      ? '正在加载视线引擎 ' + mb + 'MB…（首次需要，之后走缓存）'
+      : '正在加载视线引擎…（首次需要，之后走缓存）');
+  }
+
+  async function warmEngineAssets() {
+    if (SIM || warmPromise) return warmPromise || Promise.resolve();
+    S.engineLoaded = 0;
+    S.engineLoading = true;
+    paintDot();
+    notify('正在加载视线引擎…（首次需要，之后走缓存）');
+    warmPromise = (async () => {
+      const seq = S.warmSeq;
+      const aborted = () => S.warmSeq !== seq;
+      let loaded = 0;
+      const bag = new Map();
+      for (const asset of engineAssetURLs()) {
+        try {
+          const res = await fetch(asset.url, { cache: 'force-cache' });
+          if (!res.ok) continue;
+          const parts = [];
+          let size = 0;
+          if (res.body && res.body.getReader) {
+            const reader = res.body.getReader();
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (aborted()) {
+                try { await reader.cancel(); } catch (e) {}
+                break;
+              }
+              parts.push(value);
+              size += value.length;
+              loaded += value.length;
+              setEngineLoad(loaded);
+            }
+          } else {
+            const buf = await res.arrayBuffer();
+            parts.push(new Uint8Array(buf));
+            size += buf.byteLength;
+            loaded += buf.byteLength;
+            setEngineLoad(loaded);
+          }
+          if (size && !aborted()) {
+            const bytes = new Uint8Array(size);
+            let off = 0;
+            for (const part of parts) { bytes.set(part, off); off += part.length; }
+            bag.set(asset.name, { name: asset.name, type: asset.type, bytes });
+          }
+        } catch (e) {
+          S.engineErr = (e && e.message) || 'warm';
+        }
+        if (aborted()) break;
+      }
+      if (!aborted()) S.warmBytes = bag;
+      else S.warmBytes = null;
+      S.engineLoaded = loaded;
+      S.engineLoading = false;
+      const toast = document.getElementById('gazeHostToast');
+      if (toast) toast.style.display = 'none';
+      paintDot();
+    })().catch(() => {}).finally(() => { warmPromise = null; S.engineLoading = false; });
+    return warmPromise;
+  }
+
+  async function ensureEngineWarm() {
+    if (S.faceEngine) return S.faceEngine;
+    const seq = S.warmSeq;
+    await warmEngineAssets();
+    if (S.warmSeq !== seq) return null;   // 预取被取消（离开标定/回首页）：不再初始化引擎
+    return ensureEngine();
   }
 
   /** 给摄像头/引擎启动加硬超时：避免无设备时标定页一直空等、既不标定也不报错。 */
@@ -347,6 +490,16 @@
       timer = setTimeout(() => reject(fail(reason, text)), ms);
     });
     return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
+  }
+
+  /** 只准备摄像头并校验出帧；下载引擎不在这里计时。 */
+  async function ensureCameraSource() {
+    if (S.source === 'sim' || (S.source === 'camera' && S.stream)) return S.source;
+    const cam = await ensureCamera();
+    if (cam.noFrame || !cam.video.videoWidth) {
+      throw fail('no-video-frame', '摄像头已授权，但 3 秒内没有画面（设备未投帧）。请更换摄像头或刷新后重试。');
+    }
+    return 'camera';
   }
 
   async function ensureSource() {
@@ -360,11 +513,8 @@
       return S.source;
     }
 
-    const cam = await ensureCamera();
-    if (cam.noFrame || !cam.video.videoWidth) {
-      throw fail('no-video-frame', '摄像头已授权，但 3 秒内没有画面（设备未投帧）。请更换摄像头或刷新后重试。');
-    }
-    await ensureEngine();
+    await ensureCameraSource();
+    await ensureEngineWarm();
     S.source = 'camera';
     return S.source;
   }
@@ -546,13 +696,17 @@
 
     try {
       const [proto, sessMod, ovMod, idb] = await loadCalibMods();
+      // 摄像头问题要快速报错；引擎下载按进度等待，不能套 20 秒硬超时，
+      // 否则公网慢时会被误报成「摄像头没画面」。
       await withTimeout(
-        ensureSource(),
+        ensureCameraSource(),
         20000,
         'camera-timeout',
         '20 秒内没有拿到摄像头画面（设备被占用或未投帧）。请检查摄像头后刷新重试。',
       );
-      if (S.cancelled) {
+      const engine = await ensureEngineWarm();
+      S.source = 'camera';
+      if (!engine || S.cancelled) {
         stopAll();
         return { ok: false, reason: 'cancelled' };
       }
@@ -822,6 +976,7 @@
     S.status = skipped ? 'stale' : 'ok';
     S.reason = skipped ? 'validation-skipped' : 'exact';
     paintDot();
+    maybeStartInference();
 
     let sent = 0;
     try {
@@ -887,6 +1042,7 @@
    * 用户点右上角「回到首页」时走这里；再次进入标定会从当前点继续。
    */
   function pauseCalib() {
+    S.warmSeq += 1;   // 回首页/暂停：停止还在下载的引擎，避免标定层在别的页面弹出来
     const r = S.calDone;
     S.calDone = null;
     stopTick();
@@ -964,6 +1120,7 @@
   }
   function stopAll(opts = {}) {
     S.cancelled = true;
+    S.warmSeq += 1;
     if (S.guideCancel) {
       try { S.guideCancel(); } catch (e) {}
       S.guideCancel = null;
@@ -1017,6 +1174,9 @@
       hands: S.gestureRunning,
       inferErr: S.inferErr,
       localSubs: S.localSubs.size,
+      engineLoaded: S.engineLoaded,
+      engineLoading: S.engineLoading,
+      engineErr: S.engineErr,
       gaze: S.gaze,
     };
   }
@@ -1164,6 +1324,9 @@
   function startInference() {
     if (S.inferTimer) return;
     if (S.hidden || cameraReserved()) return;
+    // 没有模型时推理不会有任何视线输出：新访客不该先下 12MB 引擎、开摄像头。
+    // 标定流程走 pump()，不依赖这里；标定完成或发现已有模型后由 maybeStartInference() 补启动。
+    if (!SIM && !S.model && !S.busy) return;
     if (SIM) {
       // 模拟模式：没有摄像头/引擎，直接按节奏广播合成 landmarks
       S.inferRunning = true;
@@ -1199,8 +1362,9 @@
     // 不因 noFrame 直接放弃：循环里用 videoWidth 判断，设备恢复出帧时能自动接上
     const epoch = S.cameraEpoch;
     ensureCamera()
-      .then(() => ensureEngine())
-      .then(() => {
+      .then(() => ensureEngineWarm())
+      .then((engine) => {
+        if (!engine) return;
         if (epoch !== S.cameraEpoch || S.inferTimer || S.hidden || cameraReserved()) return;
         S.inferRunning = true;
         const loop = async () => {
@@ -1230,6 +1394,12 @@
       .catch((e) => {
         S.inferErr = (e && e.code) || 'infer-init';
       });
+  }
+
+  /** 模型就绪后补启动推理（首次进入、标定完成、从模块返回都可能触发）。 */
+  function maybeStartInference() {
+    if (!S.model) return;
+    if (S.localSubs.size || S.subs > 0) startInference();
   }
 
   function armIdle() {

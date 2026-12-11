@@ -34,6 +34,16 @@ for d in workbench shared benchmark dual-test gaze-heatmap draw eye-page-turner 
   cp -R "$d" "$OUT/$d"
 done
 
+# 视线模型预压缩：Caddy file_server { precompressed zstd gzip } 直接命中，
+# 免去每次动态压缩 3.6MB 模型；缺失变体时仍回退原始文件。
+MODEL_OUT="$OUT/$MODEL"
+if [ -s "$MODEL_OUT" ]; then
+  if command -v zstd >/dev/null 2>&1; then
+    zstd -19 -f -q "$MODEL_OUT" -o "$MODEL_OUT.zst" || echo "  ! zstd 预压缩失败"
+  fi
+  gzip -9 -c "$MODEL_OUT" > "$MODEL_OUT.gz" || echo "  ! gzip 预压缩失败"
+fi
+
 # DMG 安装包不进公网站点（体积超限，且应走仓库发布）
 rm -rf "$OUT/workbench/releases"
 

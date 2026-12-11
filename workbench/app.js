@@ -592,6 +592,14 @@ function paintPill(el, st) {
   const has = !!(st && st.hasModel);
   const ok = has && st.status === 'ok';
   const soft = has && st.status === 'stale' && st.reason === 'soft';
+  const loading = !!(st && st.engineLoading);
+  const mb = loading && st.engineLoaded >= 104857 ? (st.engineLoaded / 1048576).toFixed(1) : '';
+  if (loading) {
+    el.textContent = mb ? `引擎 ${mb}MB` : '引擎加载中';
+    el.className = 'pill wait';
+    el.title = '首次使用需要下载视线引擎（约 12MB），完成后会缓存';
+    return;
+  }
   el.textContent = !has ? '尚未标定' : ok ? '视线已就绪' : soft ? '建议重新标定' : '模型已过期';
   el.className = 'pill ' + (ok ? 'ok' : has ? 'wait' : 'off');
   el.title = !has
@@ -646,7 +654,7 @@ function showHome() {
     '<header class="nav-head">',
     '  <div class="nav-title">',
     '    <h2>选择要进入的空间</h2>',
-    '    <p>注视着卡片别动，圆环走满一圈就进入；也可以直接点。</p>',
+    '    <p>标定后可注视卡片停留进入；未标定也能直接点卡片。</p>',
     '  </div>',
     '  <div class="nav-side">',
     '    <span class="pill off" id="navPill">检查中…</span>',
