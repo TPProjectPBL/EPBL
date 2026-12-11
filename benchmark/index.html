@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>隔空控制器 · 基准 Benchmark</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./bench.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <span>隔空控制器 · 基准</span>
+  </div>
+  <nav class="topnav">
+    <span class="version" id="version-tag">bench-v1.0.0</span>
+    <a href="../workbench/" target="_top" rel="noopener">返回工作台</a>
+  </nav>
+</header>
+
+<main class="page">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">Benchmark · 可复算的精度与实时性</p>
+      <h1>三种引擎，同一套尺子</h1>
+      <p class="lede">
+        统一 <code>PAGE_NORM → VIEW_PX</code> 口径，用平均偏差、P90、命中率、端到端延迟、静止抖动
+        共同判定。每项先过硬门槛，再算加权分。
+      </p>
+    </div>
+    <aside class="disclaimer" role="note">
+      <strong>合成示例数据</strong>
+      <p>本页数值由确定性生成器产生，用于验证指标与图表，<b>不是真人实测</b>。导出的 JSON 带 <code>synthetic:true</code>。</p>
+    </aside>
+  </section>
+
+  <section class="controls card" aria-label="运行控制">
+    <div id="engine-tabs" class="tabs" role="tablist" aria-label="引擎"></div>
+    <div class="controls-right">
+      <form id="seed-form" class="seed">
+        <label for="seed-input">seed</label>
+        <input id="seed-input" inputmode="numeric" autocomplete="off" aria-label="随机种子">
+        <button type="submit" class="btn ghost">重算</button>
+      </form>
+      <button id="btn-reseed" type="button" class="btn ghost">换一组</button>
+      <button id="btn-export" type="button" class="btn primary">导出 JSON</button>
+    </div>
+  </section>
+
+  <section class="verdict card" aria-live="polite">
+    <div id="grade-ring" class="ring grade-a" style="--p:0">
+      <span id="grade-letter">A</span>
+    </div>
+    <div class="verdict-text">
+      <h2 id="verdict-title">通过硬门槛</h2>
+      <p id="verdict-sub" class="muted"></p>
+      <div id="gate-list" class="chips"></div>
+      <p id="export-note" class="export-note"></p>
+    </div>
+  </section>
+
+  <section class="kpis" aria-label="关键指标">
+    <article class="kpi card">
+      <p class="kpi-label">平均偏差 A1</p>
+      <p class="kpi-value"><span id="kpi-mae">—</span><span class="kpi-unit">px</span></p>
+      <p class="kpi-sub" id="kpi-mae-sub"></p>
+    </article>
+    <article class="kpi card">
+      <p class="kpi-label">命中率 A3</p>
+      <p class="kpi-value"><span id="kpi-hit">—</span><span class="kpi-unit">%</span></p>
+      <p class="kpi-sub" id="kpi-hit-sub"></p>
+    </article>
+    <article class="kpi card">
+      <p class="kpi-label">延迟 P95 L1</p>
+      <p class="kpi-value"><span id="kpi-p95">—</span><span class="kpi-unit">ms</span></p>
+      <p class="kpi-sub" id="kpi-p95-sub"></p>
+    </article>
+    <article class="kpi card">
+      <p class="kpi-label">持续帧率 L4</p>
+      <p class="kpi-value"><span id="kpi-fps">—</span><span class="kpi-unit">fps</span></p>
+      <p class="kpi-sub" id="kpi-fps-sub"></p>
+    </article>
+    <article class="kpi card">
+      <p class="kpi-label">静止抖动 S1</p>
+      <p class="kpi-value"><span id="kpi-jitter">—</span><span class="kpi-unit">px/s</span></p>
+      <p class="kpi-sub" id="kpi-jitter-sub"></p>
+    </article>
+    <article class="kpi card">
+      <p class="kpi-label">无样本率 A5</p>
+      <p class="kpi-value"><span id="kpi-drop">—</span><span class="kpi-unit">%</span></p>
+      <p class="kpi-sub" id="kpi-drop-sub"></p>
+    </article>
+  </section>
+
+  <p id="meta-line" class="meta-line"></p>
+
+  <section id="charts" class="charts">
+    <article class="chart-card card">
+      <header>
+        <h3>目标 vs 预测</h3>
+        <p>圆为目标，点为逐帧预测，短线为系统偏置</p>
+      </header>
+      <canvas id="c-scatter" height="240" aria-label="目标与预测散点图"></canvas>
+    </article>
+
+    <article class="chart-card card">
+      <header>
+        <h3>误差分布</h3>
+        <p>绿色为命中区，红线为 70px 硬阈值</p>
+      </header>
+      <canvas id="c-hist" height="240" aria-label="误差直方图"></canvas>
+    </article>
+
+    <article class="chart-card card">
+      <header>
+        <h3>延迟累积分布</h3>
+        <p>P50 / P95 端到端，含采集与推理</p>
+      </header>
+      <canvas id="c-latency" height="240" aria-label="延迟累积分布图"></canvas>
+    </article>
+
+    <article class="chart-card card">
+      <header>
+        <h3>五维得分</h3>
+        <p>准确 40 · 实时 20 · 稳定 15 · 可靠 15 · 交互 10</p>
+      </header>
+      <canvas id="c-dims" height="240" aria-label="五维得分条形图"></canvas>
+    </article>
+  </section>
+
+  <section class="card table-card">
+    <header class="section-head">
+      <h2>引擎对比</h2>
+      <p>同 seed、同视口、同阈值；A/B/C/D 由硬门槛与加权分共同决定</p>
+    </header>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>引擎</th><th>等级</th><th>总分</th><th>平均偏差 px</th><th>命中率 %</th><th>P95 ms</th><th>帧率</th>
+          </tr>
+        </thead>
+        <tbody id="compare-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card table-card">
+    <header class="section-head">
+      <h2>指标明细</h2>
+      <p>共 21 项；标「门槛」的三项任一未过，直接判 D</p>
+    </header>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>ID</th><th>指标</th><th>实测</th><th>硬阈值</th><th>单项分</th><th>判定</th></tr>
+        </thead>
+        <tbody id="checks-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card notes">
+    <h2>接入真实数据</h2>
+    <ol>
+      <li>用工作台现有标定流程采 12 点，样本按 <code>{pid,t,tx,ty,px,py,ok,latency}</code> 记录，坐标一律 <code>PAGE_NORM</code>。</li>
+      <li>替换 <code>lib/sim.js</code> 的 <code>generate()</code>，或把真实样本直接传给 <code>summarize()</code> / <code>evaluate()</code>；图表与评分无需改动。</li>
+      <li>至少 3 人 × 3 轮取中位数；导出 JSON 时去掉 <code>synthetic</code> 标记，并填写环境指纹。</li>
+    </ol>
+    <p class="muted" id="engine-note"></p>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>bench-v1.0.0 · 阈值与口径冻结于设计报告第 3 章 · 本页零依赖，离线可跑</p>
+</footer>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

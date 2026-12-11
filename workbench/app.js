@@ -637,12 +637,12 @@ function showHome() {
   const resumeBtn = pending && pending.idx ? '继续标定' : '开始标定';
 
   wrap.innerHTML = [
-    !calibratedNow && [
+    !calibratedNow ? [
       '<div class="calib-resume" id="calibResume">',
       `  <span>${resumeText}</span>`,
       `  <button class="btn primary" id="btnResumeCalib">${resumeBtn}</button>`,
       '</div>',
-    ].join(''),
+    ].join('') : '',
     '<header class="nav-head">',
     '  <div class="nav-title">',
     '    <h2>选择要进入的空间</h2>',
@@ -698,7 +698,7 @@ function cardEl(mod) {
   el.dataset.id = mod.id;
   el.innerHTML = [
     '<span class="card-media">',
-    '  <img alt="" loading="lazy" src="assets/preview-' + mod.id + '.jpg">',
+    '  <img alt="" loading="eager" decoding="async" src="assets/preview-' + mod.id + '.jpg">',
     '</span>',
     '<span class="card-body">',
     '  <b class="card-title"></b>',

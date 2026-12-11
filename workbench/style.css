@@ -328,7 +328,7 @@ body[data-view="nav"] .rightbar{display:none}
 .nav-side{display:flex;align-items:center;gap:10px}
 .card-grid{
   flex:1;min-height:0;display:grid;gap:clamp(12px,1.7vw,22px);
-  grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
+  grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;grid-auto-rows:minmax(0,1fr);
 }
 .space-card{
   position:relative;display:flex;flex-direction:column;overflow:hidden;padding:0;text-align:left;
@@ -377,7 +377,7 @@ body[data-view="nav"] .rightbar{display:none}
 .gaze-cursor[hidden]{display:none}
 
 @media (max-width:640px){
-  .card-grid{grid-template-columns:1fr;grid-template-rows:repeat(4,minmax(150px,1fr))}
+  .card-grid{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:minmax(150px,1fr)}
   .screen.nav{overflow-y:auto}
   .nav-foot{display:none}
 }
@@ -417,4 +417,9 @@ video.calib-video{
   transform:scaleX(-1)!important;opacity:.92!important;pointer-events:none;z-index:6;
   border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);
   background:var(--panel);
+}
+
+/* 第 5 个空间（演示）在桌面端整行铺开，避免 2×3 网格留下空洞 */
+@media (min-width:641px){
+  .space-card[data-id="air-runner"]{grid-column:1/-1}
 }

@@ -10,6 +10,12 @@ case "$OUT" in
   *) echo "拒绝输出到非 dist-site 目录：$OUT" >&2; exit 1 ;;
 esac
 
+# 站点部署前缀：域名根用 /（默认），子目录用 /air-controller/ 这类形式
+BASE=${SITE_BASE:-/}
+case "$BASE" in /*) ;; *) BASE="/$BASE" ;; esac
+case "$BASE" in */) ;; *) BASE="$BASE/" ;; esac
+echo "部署前缀 BASE=$BASE"
+
 echo "[1/4] 清理 $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -24,7 +30,7 @@ if [ ! -s "$MODEL" ]; then
     echo "  ! 下载失败：公网版将回退 Google CDN，国内访问者可能无法标定"
 fi
 
-for d in workbench shared dual-test gaze-heatmap draw eye-page-turner gesture-test; do
+for d in workbench shared benchmark dual-test gaze-heatmap draw eye-page-turner gesture-test; do
   cp -R "$d" "$OUT/$d"
 done
 
@@ -48,12 +54,12 @@ JSON
 printf 'User-agent: *\nDisallow: /\n' > "$OUT/robots.txt"
 
 # 站点根入口：域名直接访问时跳到工作台
-cat > "$OUT/index.html" <<'HTML'
+cat > "$OUT/index.html" <<HTML
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="0;url=./workbench/">
+<meta http-equiv="refresh" content="0;url=${BASE}workbench/">
 <title>隔空控制器 · Air Controller</title>
 <style>
   body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b12;color:#e8effa;
@@ -61,17 +67,17 @@ cat > "$OUT/index.html" <<'HTML'
   a{color:#4f9cf9}
 </style>
 </head>
-<body><p>正在进入工作台… 若未自动跳转，<a href="./workbench/">点此进入</a>。</p></body>
+<body><p>正在进入工作台… 若未自动跳转，<a href="${BASE}workbench/">点此进入</a>。</p></body>
 </html>
 HTML
 
-cat > "$OUT/404.html" <<'HTML'
+cat > "$OUT/404.html" <<HTML
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><title>页面不存在 · 隔空控制器</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b12;color:#e8effa;
 font:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;text-align:center}a{color:#4f9cf9}</style></head>
-<body><div><p>这个地址不存在。</p><p><a href="/workbench/">返回工作台</a></p></div></body>
+<body><div><p>这个地址不存在。</p><p><a href="${BASE}workbench/">返回工作台</a></p></div></body>
 </html>
 HTML
 

@@ -1,0 +1,9 @@
+{
+  "name": "air-benchmark",
+  "private": true,
+  "type": "module",
+  "description": "无依赖基准页：仅用内置 node --test 跑指标单测，不需要 npm install",
+  "scripts": {
+    "test": "node --test __tests__/"
+  }
+}
