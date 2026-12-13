@@ -1355,9 +1355,7 @@
       S.demoHandler = (e) => {
         const target = e.target;
         if (target && target.closest && target.closest('.topbar, .side, .calib, .modal, .stage-head, .stage-foot')) return;
-        const r = S.stageRect;
-        if (!r) return;
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+        // 光标可跟随鼠标到整个视口，不再过滤舞台外的位置；热图采样仍只统计舞台内样本。
         const t = now();
         if (t - (S.demoLast || 0) < 42) return;
         S.demoLast = t;
@@ -1366,7 +1364,7 @@
       window.addEventListener('mousemove', S.demoHandler);
     }
     el.stageEmpty.classList.add('hide');
-    toast('演示模式：在内容区移动鼠标，即可像注视一样累积热力图。', 'ok');
+    toast('演示模式：在页面任意位置移动鼠标，光标会跟随；热力图只统计舞台内的注视。', 'ok');
   }
 
   function disableDemo(silent) {
