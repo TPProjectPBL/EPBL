@@ -1013,16 +1013,6 @@
     }
   }
 
-  function clampCursorToStage(cx, cy) {
-    const r = S.stageRect;
-    if (!r || !r.width || !r.height) return { x: cx, y: cy };
-    const m = 4;
-    return {
-      x: clamp(cx, r.left + m, r.right - m),
-      y: clamp(cy, r.top + m, r.bottom - m),
-    };
-  }
-
   function onGaze(cx, cy, t, source) {
     if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
     S.fpsCounter.frames++;
@@ -1037,13 +1027,13 @@
     const fy = f.y;
 
     // 视线光标（使用滤波后的坐标，眨眼时保持不动）
+    // 光标可在整个浏览器视口内移动，不再被限制在舞台范围内。
     S.gaze.x = fx;
     S.gaze.y = fy;
     S.gaze.ts = t;
     S.gaze.live = true;
-    const shown = clampCursorToStage(fx, fy);
-    el.cursor.style.left = shown.x + 'px';
-    el.cursor.style.top = shown.y + 'px';
+    el.cursor.style.left = fx + 'px';
+    el.cursor.style.top = fy + 'px';
     el.cursor.classList.toggle('rec', S.recording);
     el.cursor.classList.add('live');
 
