@@ -1779,7 +1779,8 @@ kbd {
 
 /* 工作台托管模式：摄像头 / 标定 / 头部预览都由工作台统一完成，
    热力图里这些按钮点了也不会生效，直接砍掉，只留记录与说明。 */
-body.is-hosted #btnDemo,
+/* 托管态保留「演示模式」：无摄像头时可用鼠标模拟视线，方便预览光标与热图。
+   其余重复入口（标定/启动/头部小窗）仍由工作台统一接管，继续隐藏。 */
 body.is-hosted #btnCalib,
 body.is-hosted #btnStart,
 body.is-hosted #pillFps,
@@ -1839,7 +1840,8 @@ body.is-hosted #btnRecord {
 }
 .side > .topbar .topbar-actions .btn { flex: 1 1 auto; }
 .side > .topbar .topbar-actions .btn.icon { flex: 0 0 34px; }
-body.is-hosted .side > .topbar #btnRecord { flex: 1 1 auto; min-width: 0; }
+body.is-hosted .side > .topbar #btnRecord,
+body.is-hosted .side > .topbar #btnDemo { flex: 1 1 auto; min-width: 0; }
 
 /* 托管态：标定质量由工作台统一展示，这里砍掉 */
 body.is-hosted #qualityCard { display: none !important; }

@@ -425,6 +425,7 @@
     speed: 0,
     booted: false,
     demoHandler: null,
+    engineBeforeDemo: null,
     wgStarted: false,
     stare: null,
     calibFrames: 0,
@@ -1339,6 +1340,8 @@
 
   function enableDemo() {
     if (S.engine === 'demo') { disableDemo(); return; }
+    // 记住进入演示前的引擎：工作台共享视线下退出演示要回到 shared，不能落到 none。
+    S.engineBeforeDemo = S.engine;
     if (S.engine === 'webgazer') {
       try { window.webgazer.pause(); } catch (e) { /* noop */ }
     }
@@ -1376,10 +1379,21 @@
     el.btnDemo.classList.remove('on');
     el.cursor.classList.remove('demo');
     if (S.engine === 'demo') {
-      S.engine = 'none';
-      S.tracking = false;
       pauseRecording(true);
-      setEngine('none');
+      // 回到进入演示前的引擎：工作台托管时恢复 shared，让宿主视线继续驱动光标。
+      const back = S.engineBeforeDemo;
+      S.engineBeforeDemo = null;
+      if (GAZE_SHARED && back === 'shared') {
+        S.engine = 'shared';
+        S.tracking = true;
+        setEngine('shared');
+        setRecUI();
+      } else {
+        S.engine = 'none';
+        S.tracking = false;
+        setEngine('none');
+        setRecUI();
+      }
     }
     if (!silent) toast('已退出演示模式');
   }
@@ -2963,6 +2977,7 @@
    * 只在 onGaze 之前做坐标换算，不触碰任何误差统计口径。
    */
   function ingestSharedGaze(g, t) {
+    if (S.engine === 'demo') return true; // 演示模式由鼠标驱动，吞掉宿主视线
     const c = sharedGazeToClient(g);
     if (!c) return false;
     onGaze(c.x, c.y, Number.isFinite(t) ? t : now(), 'external');
@@ -3154,6 +3169,7 @@
     // 宿主 landmarks → 本地模型 → 热力图（不开自己的摄像头）
     lmOff = bus.onLandmarks(async (f) => {
       if (!GAZE_SHARED) return;
+      if (S.engine === 'demo') return; // 演示模式由鼠标驱动，忽略宿主视线
       if (!f || !f.landmarks || !f.landmarks.length) return;
       latestLm = f.landmarks;
       ensureGazeLearning();
@@ -3170,6 +3186,7 @@
 
     bus.onFrame((msg) => {
       if (!GAZE_SHARED) return;
+      if (S.engine === 'demo') return; // 演示模式由鼠标驱动，忽略宿主视线
       const p = msg && msg.point;
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
       const F = window.__epblGazeFrame;
