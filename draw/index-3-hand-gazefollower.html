@@ -46,41 +46,66 @@ body{
   height:100vh;
   overflow:hidden;
   display:grid;
-  grid-template-rows:auto auto 1fr;
+  grid-template-columns:minmax(0,1fr) 320px;
+  grid-template-rows:1fr;
   background:var(--bg);
   color:var(--text);
   font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
   -webkit-font-smoothing:antialiased;
 }
 
-/* ---------------- 顶栏 ---------------- */
+/* ---------------- 右侧工具栏 ---------------- */
+.side{
+  grid-column:2;
+  grid-row:1;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+  border-left:1px solid var(--line);
+  background:rgba(17,24,39,.9);
+  z-index:45;
+}
+.side-content{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;
+}
+.side-content::-webkit-scrollbar{ width:8px; }
+.side-content::-webkit-scrollbar-thumb{ background:var(--line); border-radius:8px; }
+
+/* ---------------- 侧栏顶栏（标题 + 封面） ---------------- */
 .topbar{
   display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:16px;
-  padding:14px 26px;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:8px;
+  padding:18px 18px 14px;
   border-bottom:1px solid var(--line);
-  background:linear-gradient(180deg,rgba(17,24,39,.94),rgba(10,14,23,.8));
+  background:rgba(17,24,39,.5);
 }
-.brand{ display:flex; align-items:baseline; gap:12px; }
+.brand{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
 .brand h1{
   margin:0;
-  font-size:22px;
+  font-size:21px;
   font-weight:800;
-  letter-spacing:.16em;
+  letter-spacing:.12em;
 }
 .brand h1 .accent{ color:var(--accent); }
 .brand .sub{
-  font:600 11px/1 ui-monospace,Menlo,Consolas,monospace;
+  font:600 10px/1 ui-monospace,Menlo,Consolas,monospace;
   letter-spacing:.3em;
   color:var(--muted);
 }
 .meta{
-  font:600 11px/1.7 ui-monospace,Menlo,Consolas,monospace;
-  letter-spacing:.24em;
+  font:600 10px/1.7 ui-monospace,Menlo,Consolas,monospace;
+  letter-spacing:.2em;
   color:var(--muted);
-  text-align:right;
+  text-align:left;
 }
 .meta b{ color:var(--accent); font-weight:600; }
 /* 顶栏右侧：状态字 + 「封面」返回（从画板回到入口页封面） */
@@ -105,80 +130,74 @@ body{
   box-shadow:0 0 22px -8px var(--accent);
   outline:none;
 }
-@media (max-width:1100px){
-  /* 窄屏顶栏：品牌副标与 GAZE + GESTURE 占位大，先让位给「封面」返回 */
-  .topbar{ padding:12px 18px; gap:10px; }
-  .brand .sub{ display:none; }
-  .meta{ display:none; }
-  .cover-back{ height:26px; padding:0 10px; letter-spacing:.12em; text-indent:.12em; }
-}
 
-/* ---------------- 工具栏 ---------------- */
+/* ---------------- 侧栏工具栏（左竖排调色板 + 右竖排按钮） ---------------- */
 .toolbar{
-  /* Grid + minmax(0,1fr)：窄屏时左侧可收缩，让操作按钮保持完整可见 */
-  display:grid;
-  /* 三列：调色板(可收缩但不窄于按钮内容) / 操作按钮 / 真机模式条 */
-  grid-template-columns:minmax(140px,1fr) auto auto;
-  align-items:center;
-  gap:16px;
-  padding:14px 26px;
+  /* 占满顶栏与 HUD 之间的全部剩余高度，让按钮随高度平分变大 */
+  flex:1 1 auto;
+  min-height:256px;
+  display:flex;
+  padding:16px 18px;
   border-bottom:1px solid var(--line);
-  background:rgba(17,24,39,.72);
-  /* 修改2：颜色条浮层的定位基准；z-index 高于画布，低于 toast */
+  background:rgba(17,24,39,.34);
+  /* 调色板浮层的定位基准 */
   position:relative;
   z-index:45;
 }
+/* 两列：左侧调色板开关（窄），右侧动作按钮（宽）
+   align-items:stretch 让两列都随工具区高度撑满 */
+.tool-controls{
+  display:grid;
+  grid-template-columns:56px minmax(0,1fr);
+  align-items:stretch;
+  flex:1;
+  min-height:0;
+  gap:12px;
+}
 
-/* 修改2：调色板图标 + 可收起的颜色条 */
+/* 左列：竖排调色板开关 */
 .palette-wrap{
-  display:flex;
-  align-items:center;
-  gap:0;
-  flex:1 1 0;
+  position:relative;
+  width:56px;
   min-width:0;
+  height:100%;
 }
 .palette{
-  /* 修改2：展开后作为浮层铺满整条工具栏宽度，不再与「画笔 / 撤回 / …」争抢空间。
-     若留在流内，窄屏下 6 个色块会被压缩到十几像素甚至被裁切，
-     而监视用户的注视点无法滚动，紫 / 白将永远选不到。 */
+  /* 展开时覆盖整条开关列：开关已随工具区撑高，色板同样 6 色平分整列高度，
+     既不溢出侧栏也不遮挡右侧按钮 */
   position:absolute;
-  top:calc(100% - 6px);
-  left:26px;
-  display:flex;
-  align-items:center;
-  gap:12px;
+  inset:0;
+  display:grid;
+  grid-template-columns:1fr;
+  grid-template-rows:repeat(6,minmax(0,1fr));
+  gap:6px;
   box-sizing:border-box;
-  border-radius:16px;
+  border-radius:12px;
   border:1px solid rgba(255,255,255,.10);
-  background:rgba(13,18,30,.96);
-  box-shadow:0 28px 64px -20px rgba(0,0,0,.86);
-  /* 默认收起：宽度 0 + 不接收指针事件 */
-  width:0;
+  background:rgba(13,18,30,.98);
+  box-shadow:0 28px 64px -20px rgba(0,0,0,.9);
+  /* 默认收起：轻微缩放 + 不接收指针事件 */
+  transform:scale(.96);
   padding:0;
   overflow:hidden;
   opacity:0;
   pointer-events:none;
-  transition:width .24s ease,opacity .24s ease,padding .24s ease;
+  z-index:60;
+  transition:opacity .24s ease,transform .24s ease,padding .24s ease;
 }
 .palette.is-open{
-  width:calc(100% - 52px);
-  padding:10px;
+  padding:6px;
   opacity:1;
+  transform:scale(1);
   pointer-events:auto;
 }
 .palette::-webkit-scrollbar{ display:none; }
 
 .swatch{
   position:relative;
-  flex:1 1 0;
-  /* min-width 必须为 0：v1 用 120px 是因为色条独占整个 1fr 单元格；
-     v2 在同一格里新增了「调色板」按钮，可用宽度减少约 150px，
-     若仍锁 120px，6 个色块（6×120+5×12=780px）会被裁切，
-     且色条是 overflow-x:auto + 隐藏滚动条，末尾色块会被挡住。
-     改为可收缩后，6 个色块始终完整可见（窄屏自动变窄）。 */
   min-width:0;
-  height:64px;
-  border-radius:14px;
+  min-height:0;             /* 高度由色板 6 行平分，随工具区高度自适应 */
+  border-radius:10px;
   border:1px solid rgba(255,255,255,.16);
   background:var(--c);
   cursor:pointer;
@@ -212,17 +231,27 @@ body{
   color:rgba(10,14,23,.62);
   pointer-events:none;
 }
-.actions{ display:flex; gap:12px; flex:0 0 auto; flex-wrap:wrap; justify-content:flex-end; }
+.actions{
+  display:grid;
+  grid-template-columns:1fr;
+  grid-auto-rows:1fr;
+  gap:10px;
+  width:100%;
+  height:100%;
+  min-height:224px;
+}
 .btn{
   position:relative;
-  min-width:124px;
-  height:64px;
-  border-radius:14px;
+  width:100%;
+  min-width:0;
+  height:100%;
+  min-height:48px;
+  border-radius:12px;
   border:1px solid var(--line);
   background:rgba(10,14,23,.66);
   color:var(--text);
-  font:700 15px/1 ui-sans-serif,system-ui,sans-serif;
-  letter-spacing:.18em;
+  font:700 13px/1 ui-sans-serif,system-ui,sans-serif;
+  letter-spacing:.1em;
   cursor:pointer;
   /* Floating Dock：按钮放大时不改变布局，
      只用 transform 做「指针靠近 → 本项放大上浮、左右邻项轻微联动」。
@@ -305,15 +334,24 @@ body{
   transform:translate(-50%,0) translateY(0) scale(1);
 }
 
-/* 修改2：调色板开关按钮（图标 + 当前颜色点） */
+/* 调色板开关按钮：竖排文字，靠侧栏左缘 */
 .btn.switcher{
-  display:inline-flex;
+  display:flex;
+  flex-direction:column;
   align-items:center;
   justify-content:center;
-  gap:9px;
-  min-width:132px;
-  padding:0 16px;
+  gap:8px;
+  width:56px;
+  min-width:56px;
+  height:100%;
+  min-height:0;             /* 随工具区高度撑满，与右侧 4 按钮列等高 */
+  padding:12px 0;
   white-space:nowrap;
+}
+.btn.switcher .switcher-text{
+  writing-mode:vertical-rl;
+  text-orientation:upright;
+  letter-spacing:.22em;
 }
 .btn.switcher .swatch-mini{
   flex:0 0 auto;
@@ -323,6 +361,13 @@ body{
   background:var(--accent);
   box-shadow:0 0 12px -1px currentColor;
   color:var(--accent);
+}
+.btn.switcher .key{
+  right:auto;
+  bottom:8px;
+  left:50%;
+  transform:translateX(-50%);
+  font-size:9px;
 }
 .btn.is-active{
   border-color:var(--accent);
@@ -378,8 +423,10 @@ body{
   box-shadow:0 0 22px -6px var(--warn);
 }
 
-/* ---------------- 画布 ---------------- */
+/* ---------------- 画布（左侧主区） ---------------- */
 .stage{
+  grid-column:1;
+  grid-row:1;
   position:relative;
   overflow:hidden;
   cursor:none;
@@ -451,24 +498,24 @@ body{
   opacity:.9;
 }
 
-/* ---------------- HUD（左下） ---------------- */
+/* ---------------- HUD（侧栏底部） ---------------- */
 .hud{
-  position:fixed;
-  left:26px;
-  bottom:26px;
-  z-index:40;
-  min-width:336px;
-  padding:14px 18px;
-  border-radius:14px;
-  border:1px solid var(--line);
-  background:rgba(17,24,39,.74);
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
-  font:400 12px/1.7 ui-monospace,Menlo,Consolas,monospace;
+  margin-top:auto;
+  flex:0 1 135px;
+  min-height:90px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:12px 18px 14px;
+  border-top:1px solid var(--line);
+  font:400 11.5px/1.7 ui-monospace,Menlo,Consolas,monospace;
   letter-spacing:.06em;
   color:var(--muted);
-  pointer-events:none;
+  pointer-events:auto;         /* 侧栏内需可滚动（早期浮层时为 none） */
 }
+.hud::-webkit-scrollbar{width:5px}
+.hud::-webkit-scrollbar-track{background:transparent}
+.hud::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
+.hud::-webkit-scrollbar-thumb:hover{background:var(--muted)}
 .hud .row{
   display:flex;
   align-items:baseline;
@@ -560,15 +607,13 @@ body{
  * + 斜体衬线副标 + 滑动提示；顶部台灯灯效保留，标题投影直接用台灯色。
  * 入口页显示时把画板 UI 淡出（原来是 display:none，改为透明度 + 可见性，
  * 这样画布始终按真实尺寸排版，进入画板时不会出现 1×1 拉伸）。 */
-body.is-landing > .topbar,
-body.is-landing > .toolbar,
 body.is-landing > .stage,
-body.is-landing > .hud{
+body.is-landing > .side{
   opacity:0;
   visibility:hidden;
   pointer-events:none;
 }
-.topbar,.toolbar,.stage,.hud{
+.topbar,.toolbar,.stage,.hud,.side{
   transition:opacity .45s cubic-bezier(.22,.61,.36,1),
              visibility .45s,
              transform .45s cubic-bezier(.22,.61,.36,1);
@@ -726,7 +771,6 @@ body.is-landing > .hud{
   width:min(1180px,100%);
   padding-top:clamp(74px,12vh,130px);
 }
-.hero > :is(.lamp,.eyebrow,.display){ top:clamp(-28px,-3vh,-12px); }
 /* 台灯灯效：Aceternity「Lamp Section Header」
  * 顶部一条水平光源线，下方一片向下渐隐的光幕把标题照亮。
  * 纯 CSS 实现（无 Tailwind / framer-motion），颜色跟随 --lamp-rgb。 */
@@ -905,27 +949,15 @@ body.is-landing > .hud{
   transform:translate(-50%,-50%) scale(1);
 }
 
-/* ---------------- 真机模式控制条（GazeFollower + MediaPipe） ----------------
- * v3.2：从画布上方浮层改为工具栏内的一项，固定在工具栏右侧；
- *       高度与工具栏按钮一致(64px)，画布不再被它遮挡。
- *       摄像头预览改成向下弹出的浮层，只在运行时出现，且不吃指针事件。 */
+/* ---------------- 独立版摄像头与标定 ---------------- */
 .real-panel{
-  position:relative;
-  z-index:1;
-  display:flex;
-  align-items:center;
+  display:grid;
   gap:8px;
-  flex:0 0 auto;
-  height:64px;
-  padding:0 10px;
-  border-radius:14px;
-  border:1px solid rgba(76,201,240,.26);
-  background:rgba(13,18,30,.86);
-  box-shadow:0 12px 30px -18px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.03) inset;
+  padding:12px 18px;
+  border-bottom:1px solid var(--line);
+  background:rgba(17,24,39,.72);
   font:400 11px/1.5 ui-monospace,Menlo,Consolas,monospace;
   color:var(--muted);
-  cursor:default;
-  max-width:100%;
 }
 .real-panel .real-copy{
   display:flex;
@@ -958,7 +990,7 @@ body.is-landing > .hud{
 .real-panel .real-status{
   display:block;
   margin-top:3px;
-  max-width:150px;
+  max-width:100%;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
@@ -967,30 +999,28 @@ body.is-landing > .hud{
 }
 .real-panel .real-status.err{ color:var(--danger); }
 .real-panel .real-status.on{ color:#06d6a0; }
-.real-panel .real-preview{
-  /* 运行时才出现的摄像头预览：从工具栏向下弹出的浮层，
-     不吃指针事件，避免遮住画布时影响落笔 */
-  position:absolute;
-  top:calc(100% + 12px);
-  right:0;
-  left:auto;
-  display:none;
-  width:176px;
-  height:132px;
+.real-preview{
+  align-self:flex-end;
+  flex-shrink:0;
+  box-sizing:border-box;
+  width:min(208px,calc(100% - 28px));
+  height:auto;
+  max-height:min(19vh,144px);
+  margin:0 14px 14px;
+  aspect-ratio:4 / 3;
   border-radius:12px;
   border:1px solid rgba(76,201,240,.34);
   background:#050810;
   box-shadow:0 22px 44px -16px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.04) inset;
-  object-fit:cover;
+  object-fit:contain;
   pointer-events:none;
-  z-index:2;
 }
-.real-panel.is-live .real-preview{ display:block; }
 .real-panel.is-live #btnRealStart:disabled{ opacity:.72; color:var(--accent); }
-.real-actions{ display:flex; flex-direction:row; align-items:center; gap:8px; flex:0 0 auto; }
+.real-actions{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:100%; }
 .mini-btn{
   height:34px;
-  padding:0 10px;
+  padding:0 6px;
+  width:100%;
   border-radius:9px;
   border:1px solid rgba(76,201,240,.38);
   background:rgba(76,201,240,.12);
@@ -1103,29 +1133,21 @@ body.is-landing > .hud{
 }
 .calib-skip:hover{ color:var(--text); border-color:var(--accent); }
 
-@media (max-width:1360px){
-  .toolbar{ grid-template-columns:minmax(0,1fr) auto; }
-  .real-panel{ grid-column:1 / -1; justify-self:end; }
-}
+/* 侧栏在窄屏下收窄，保证画布可用宽度 */
 @media (max-width:1100px){
-  /* 工具栏：调色板固定宽度，其余按钮等分剩余空间，禁止文字换行 */
-  .toolbar{ grid-template-columns:auto minmax(0,1fr); gap:12px; padding:14px 18px; }
-  .palette-wrap{ flex:0 0 auto; }
-  .actions{ flex:1 1 auto; flex-wrap:nowrap; gap:8px; }
-  .btn{ flex:1 1 0; min-width:0; padding:0 6px; font-size:13px; letter-spacing:.08em; }
-  .btn.switcher{ min-width:104px; padding:0 10px; font-size:13px; letter-spacing:.06em; }
-  .btn .key{ right:7px; bottom:7px; font-size:9px; letter-spacing:0; }
-}
-@media (max-width:900px){
-  .real-panel{ width:100%; justify-content:space-between; }
-  .real-panel .real-status{ max-width:150px; }
+  body{ grid-template-columns:minmax(0,1fr) 288px; }
+  .topbar{ padding:14px 14px 12px; }
+  .toolbar{ padding:14px; min-height:252px; }
+  .real-panel{ padding-inline:14px; }
+  .hud{ padding:14px; }
 }
 @media (max-width:820px){
+  body{ grid-template-columns:minmax(0,1fr) min(244px, 52vw); }
   .btn .key{ display:none; }
-  .actions{ gap:6px; }
-  .btn{ padding:0 4px; font-size:12px; letter-spacing:0; }
-  .btn.with-dot{ gap:4px; }
-  .btn.switcher{ min-width:96px; }
+  .brand h1{ font-size:18px; }
+  .tool-controls{ grid-template-columns:50px minmax(0,1fr); gap:10px; }
+  .palette-wrap{ width:50px; }
+  .btn.switcher{ width:50px; min-width:50px; }
 }
 </style>
 </head>
@@ -1146,14 +1168,13 @@ body.is-landing > .hud{
         <h2 class="display display--sm" data-text="操作指南"><span>操作指南</span></h2>
         <p class="lede">一分钟读完，之后全靠眼睛和手。</p>
         <ul class="guide-list">
-          <li><span class="k">真机启动</span><span class="v">工具栏「开启摄像头」→ 授权后自动进入 9 点标定</span></li>
+          <li><span class="k">真机启动</span><span class="v">进入画板 → 授权摄像头 → 完成 9 点标定</span></li>
           <li><span class="k">注视移动</span><span class="v">完成标定后，笔尖平滑跟随视线</span></li>
-          <li><span class="k">捏合</span><span class="v">落笔 · 笔尖移动即画线（橡皮模式下擦除）</span></li>
+          <li><span class="k">握拳 / 捏合</span><span class="v">落笔 · 笔尖移动即画线（橡皮模式下擦除）</span></li>
           <li><span class="k">张开手掌</span><span class="v">抬笔 · 只移动笔尖不画线</span></li>
-          <li><span class="k">拇指朝上</span><span class="v">打开调色板 / 确认高亮颜色</span></li>
-          <li><span class="k">拇指朝下</span><span class="v">切换画笔 / 橡皮</span></li>
-          <li><span class="k">拇指朝左 / 右</span><span class="v">调色板展开时，向对应方向移动一格</span></li>
-          <li><span class="k">调色板内握拳</span><span class="v">抬笔，松开后可再次向同一方向移动</span></li>
+          <li><span class="k">拇指朝上</span><span class="v">调色板收起时打开，展开时向上移动一格</span></li>
+          <li><span class="k">拇指朝下</span><span class="v">调色板收起时切换画笔 / 橡皮，展开时向下移动一格</span></li>
+          <li><span class="k">调色板内握拳</span><span class="v">保持 2 秒确认高亮颜色并收起调色板</span></li>
           <li><span class="k">食指朝上</span><span class="v">撤回一笔（等价 Ctrl+Z）；按住不重复</span></li>
           <li><span class="k">🤟 我爱你</span><span class="v">调色板收起时，保持约半秒清空画布；提前松手取消</span></li>
           <li><span class="k">左手张开拖动</span><span class="v">平移画布内容（平移期间笔尖锁定）</span></li>
@@ -1161,7 +1182,7 @@ body.is-landing > .hud{
         </ul>
         <p class="guide-note">
           <b>真机模式</b>：GazeFollower 本机服务负责注视，浏览器里的 MediaPipe 负责手势，两路共用一个摄像头。
-          视线控制笔尖。用拇指手势选色和切换工具。左右手识别反了按 <b>H</b> 交换。
+          视线控制笔尖。左右手识别反了按 <b>H</b> 交换。
           无摄像头时仍可用鼠标模拟：移动＝注视，按住＝落笔，<b>空格＋拖动＝左手平移</b>；
           1–6 选色、E 画笔/橡皮、B 画布黑/白、Ctrl+Z 撤回、
           P 颜色条、C 清空、G 模拟注视丢失、V 触发 Victory。
@@ -1199,6 +1220,15 @@ body.is-landing > .hud{
 
   </div>
 </div>
+<main class="stage" id="stage">
+  <canvas id="bgLayer"></canvas>
+  <canvas id="staticLayer"></canvas>
+  <canvas id="liveLayer"></canvas>
+  <div class="pen-cursor" id="penCursor"></div>
+</main>
+
+<aside class="side" id="side" aria-label="画板工具栏">
+<div class="side-content">
 <header class="topbar">
   <div class="brand">
     <h1>隔空画板<span class="accent">.</span></h1>
@@ -1210,53 +1240,34 @@ body.is-landing > .hud{
   </div>
 </header>
 
+<section class="real-panel" id="realPanel" aria-label="真机模式控制">
+  <div class="real-copy">
+    <div class="real-title"><i class="real-dot" id="realDot"></i><span id="realTitle">GazeFollower</span></div>
+    <span class="real-status" id="realStatus">未启动 · 当前为鼠标模拟</span>
+    <button class="hand-flip" id="btnHandFlip" type="button" title="如果右手被识别成左手（或反之），点此交换">左右手反了？交换</button>
+  </div>
+  <div class="real-actions">
+    <button class="mini-btn" id="btnRealStart" type="button">开启摄像头</button>
+    <button class="mini-btn ghost" id="btnCalib" type="button" disabled>9 点标定</button>
+  </div>
+</section>
+
 <div class="toolbar">
-  <div class="palette-wrap">
-    <button class="btn switcher" id="btnPalette" type="button" aria-expanded="false" aria-controls="palette" data-dock-label="调色板 · [P]" title="调色板（拇指朝上打开或确认颜色，P 展开 / 收起）">
-      <i class="swatch-mini" id="switcherDot"></i>调色板<span class="key">[P]</span>
-    </button>
-    <div class="palette" id="palette" role="listbox" aria-label="调色板"></div>
-  </div>
-  <div class="actions">
-    <button class="btn" id="btnTool" type="button" data-dock-label="画笔 / 橡皮 · [E]" title="切换画笔 / 橡皮（拇指朝下或按 E）"><span id="btnToolLabel">画笔</span><span class="key">[E]</span></button>
-    <button class="btn" id="btnUndo" type="button" data-dock-label="撤回 · ⌃Z" title="撤回上一笔（食指朝上或 Ctrl+Z）">撤回<span class="key">⌃Z</span></button>
-    <button class="btn with-dot" id="btnCanvas" type="button" data-dock-label="画布颜色 · [B]" title="切换黑 / 白画布（V 手势或按 B）"><i class="mini-dot" id="canvasDot"></i>画布<span class="key">[B]</span></button>
-    <button class="btn danger" id="btnClear" type="button" data-dock-label="清空画布 · [C]">清空<span class="key">[C]</span></button>
-  </div>
-
-  <!-- 真机模式：GazeFollower 注视 + MediaPipe 手势（鼠标模拟仍保留，互不干扰）
-       v3.2：位于操作按钮右侧；窄屏折到第二行 -->
-  <section class="real-panel" id="realPanel" aria-label="真机模式控制">
-    <div class="real-copy">
-      <div class="real-title"><i class="real-dot" id="realDot"></i><span id="realTitle">GazeFollower</span></div>
-      <span class="real-status" id="realStatus">未启动 · 当前为鼠标模拟</span>
-      <button class="hand-flip" id="btnHandFlip" type="button" title="如果右手被识别成左手（或反之），点此交换">左右手反了？交换</button>
+  <div class="tool-controls">
+    <div class="palette-wrap">
+      <button class="btn switcher" id="btnPalette" type="button" aria-expanded="false" aria-controls="palette" data-dock-label="调色板 · [P]" title="调色板（拇指朝上打开，握拳 2 秒确认颜色，P 展开 / 收起）">
+        <i class="swatch-mini" id="switcherDot"></i><span class="switcher-text">调色板</span><span class="key">[P]</span>
+      </button>
+      <div class="palette" id="palette" role="listbox" aria-label="调色板"></div>
     </div>
-    <canvas class="real-preview" id="realPreview" width="208" height="156" aria-label="摄像头预览"></canvas>
-    <div class="real-actions">
-      <button class="mini-btn" id="btnRealStart" type="button">开启摄像头</button>
-      <button class="mini-btn ghost" id="btnCalib" type="button" disabled>9 点标定</button>
+    <div class="actions">
+      <button class="btn" id="btnTool" type="button" data-dock-label="画笔 / 橡皮 · [E]" title="切换画笔 / 橡皮（调色板收起时拇指朝下，或按 E）"><span id="btnToolLabel">画笔</span><span class="key">[E]</span></button>
+      <button class="btn" id="btnUndo" type="button" data-dock-label="撤回 · ⌘/⌃Z" title="撤回上一笔（食指朝上，或按 ⌘Z / Ctrl+Z）">撤回<span class="key">⌘/⌃Z</span></button>
+      <button class="btn with-dot" id="btnCanvas" type="button" data-dock-label="画布颜色 · [B]" title="切换黑 / 白画布（V 手势或按 B）"><i class="mini-dot" id="canvasDot"></i>画布<span class="key">[B]</span></button>
+      <button class="btn danger" id="btnClear" type="button" data-dock-label="清空画布 · [C]">清空<span class="key">[C]</span></button>
     </div>
-  </section>
+  </div>
 </div>
-
-<main class="stage" id="stage">
-  <canvas id="bgLayer"></canvas>
-  <canvas id="staticLayer"></canvas>
-  <canvas id="liveLayer"></canvas>
-  <div class="pen-cursor" id="penCursor"></div>
-</main>
-
-<!-- 9 点标定浮层：点击每个点后采集多帧注视特征 -->
-<dialog class="calib-overlay" id="calibOverlay" aria-label="9 点标定">
-  <div class="calib-head">
-    <h2>9 点标定</h2>
-    <p>看向编号圆点并点击，<b>保持注视直到圆点变绿</b>。每点约 1 秒。</p>
-    <div class="calib-bar" id="calibBar" aria-live="polite">已标定 0 / 9</div>
-  </div>
-  <div id="calibStage"></div>
-  <button class="calib-skip" id="calibSkip" type="button">取消标定</button>
-</dialog>
 
 <section class="hud" aria-label="状态栏">
   <div class="row"><span>TIP</span><b id="hudTip">0, 0</b></div>
@@ -1272,6 +1283,20 @@ body.is-landing > .hud{
   <div class="row"><span>PAN</span><b id="hudPan">偏移 (0, 0)</b></div>
   <div class="row"><span>HISTORY</span><b id="hudHistory">笔画 0</b></div>
 </section>
+</div>
+<canvas class="real-preview" id="realPreview" width="208" height="156" aria-label="实时摄像头预览" hidden></canvas>
+</aside>
+
+<!-- 9 点标定浮层：点击每个点后采集多帧注视特征 -->
+<dialog class="calib-overlay" id="calibOverlay" aria-label="9 点标定">
+  <div class="calib-head">
+    <h2>9 点标定</h2>
+    <p>看向编号圆点并点击，<b>保持注视直到圆点变绿</b>。每点约 1 秒。</p>
+    <div class="calib-bar" id="calibBar" aria-live="polite">已标定 0 / 9</div>
+  </div>
+  <div id="calibStage"></div>
+  <button class="calib-skip" id="calibSkip" type="button">取消标定</button>
+</dialog>
 
 <!-- 操作指南只在入口页出现；画板内不再显示帮助面板 -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1319,6 +1344,8 @@ body.is-landing > .hud{
     minStep: 1.6,          // 最小采样距离(CSS px)，抑制手抖抖动
     penCooldown: 300,      // 落笔/抬笔切换 300ms 冷却
     armMs: 450,            // 清空画布的确认时长
+    paletteConfirmMs: 2000,
+    paletteFistMaxGapMs: 300, // 识别中断后重新计时
     idleMs: 3000,          // 无输入自动进入待机
     maxDpr: 2,             // devicePixelRatio 上限
     maxStrokes: 50,        // 修改3：最多保留最近 50 笔
@@ -1550,7 +1577,7 @@ body.is-landing > .hud{
 
   /* ---- 键盘：开发期快捷键 ---- */
   window.addEventListener('keydown', (e) => {
-    if (!boardActive) return;   // 入口页：快捷键不作用于画板
+    if (!boardActive || calibOverlay.open) return;
     const k = e.key;
     const mod = e.metaKey || e.ctrlKey;
 
@@ -1633,6 +1660,8 @@ body.is-landing > .hud{
     pinchOn: false,
     thumbGate: null,
     pointGate: null,
+    paletteFistHold: null,
+    paletteFistConsumed: false,
     clearGestureAt: -Infinity,
     lastLeftPalm: null,
     gazeSmoothX: 0,
@@ -1661,6 +1690,7 @@ body.is-landing > .hud{
     realDot.classList.toggle('loading', kind === 'loading');
     realDot.classList.toggle('err', kind === 'err');
     realPanel.classList.toggle('is-live', real.running);
+    realPreview.hidden = !real.running;
     realTitle.textContent = kind === 'on' ? 'GazeFollower · 运行中'
       : kind === 'loading' ? 'GazeFollower · 启动中'
       : kind === 'err' ? 'GazeFollower · 未就绪'
@@ -2029,8 +2059,10 @@ body.is-landing > .hud{
         real.pinchOn = true;
       }
 
-      // 握拳或捏合 → 落笔；张开 / 其他 → 抬笔。沿用两帧确认。
-      const wantDown = !state.paletteOpen && (draw.cat === 'Closed_Fist' || real.pinchOn);
+      const isFist = draw.cat === 'Closed_Fist';
+      if (!isFist) real.paletteFistConsumed = false;
+      // 确认颜色的握拳要先松开，下一次手势才可落笔。
+      const wantDown = !state.paletteOpen && !real.paletteFistConsumed && (isFist || real.pinchOn);
       real.fistFrames = wantDown
         ? Math.min(3, real.fistFrames + 1)
         : Math.max(0, real.fistFrames - 1);
@@ -2077,21 +2109,8 @@ body.is-landing > .hud{
     real.thumbGate.step('none', now);
     real.pointGate.reset();
     clearGate.reset();
+    real.paletteFistHold = null;
     real.clearGestureAt = -Infinity;
-  }
-
-  function thumbDirection(draw) {
-    if (draw.cat === 'Closed_Fist' || draw.cat === 'ILoveYou') return 'none';
-    if (draw.cls === 'thumb') {
-      const base = draw.pts[2], tip = draw.pts[4], wrist = draw.pts[0];
-      const dx = base.x - tip.x;  // 水平方向与镜像预览一致
-      const dy = tip.y - base.y;
-      const palmSize = Math.hypot(wrist.x - draw.lm.x, wrist.y - draw.lm.y);
-      if (Math.abs(dx) > Math.max(Math.abs(dy), palmSize * 0.25)) {
-        return dx < 0 ? 'thumb-left' : 'thumb-right';
-      }
-    }
-    return draw.cat === 'Thumb_Up' || draw.cat === 'Thumb_Down' ? draw.cat : 'none';
   }
 
   function updateGestureActions(draw, now) {
@@ -2100,23 +2119,36 @@ body.is-landing > .hud{
       return;
     }
 
-    const direction = thumbDirection(draw);
-    const gesture = !state.paletteOpen && draw.cat === 'Victory' ? 'Victory' : direction;
+    const isThumb = draw.cat === 'Thumb_Up' || draw.cat === 'Thumb_Down';
+    const isVictory = !state.paletteOpen && draw.cat === 'Victory';
+    const gesture = isThumb || isVictory ? draw.cat : 'none';
     const action = real.thumbGate.step(gesture, now);
-    if (action?.gesture === 'Victory') {
+    if (state.paletteOpen) {
+      if (action) {
+        const step = action.gesture === 'Thumb_Up' ? -1 : 1;
+        state.highlightedIndex = clamp(state.highlightedIndex + step, 0, PALETTE.length - 1);
+      }
+      if (draw.cat === 'Closed_Fist') {
+        const hold = real.paletteFistHold;
+        if (!hold || now - hold.lastAt > CFG.paletteFistMaxGapMs) {
+          real.paletteFistHold = { startedAt: now, lastAt: now };
+        } else {
+          hold.lastAt = now;
+          if (now - hold.startedAt >= CFG.paletteConfirmMs) {
+            real.paletteFistConsumed = true;
+            selectColor(state.highlightedIndex, true);
+            closePalette();
+          }
+        }
+      } else {
+        real.paletteFistHold = null;
+      }
+    } else if (action?.gesture === 'Victory') {
       cycleCanvasTheme();
     } else if (action?.gesture === 'Thumb_Down') {
       toggleTool();
     } else if (action?.gesture === 'Thumb_Up') {
-      if (state.paletteOpen) {
-        selectColor(state.highlightedIndex, true);
-        closePalette();
-      } else {
-        openPalette();
-      }
-    } else if (action && state.paletteOpen) {
-      const step = action.gesture === 'thumb-left' ? -1 : 1;
-      state.highlightedIndex = clamp(state.highlightedIndex + step, 0, PALETTE.length - 1);
+      openPalette();
     }
 
     const isClearGesture = draw.cat === 'ILoveYou';
@@ -2384,7 +2416,8 @@ body.is-landing > .hud{
     real.running = true;
     real.starting = false;
     real.fpsAt = performance.now();
-    openCalib();
+    setRealUi('on', '摄像头已开启 · 请完成 9 点标定', false);
+    if (boardActive) openCalib();
     requestAnimationFrame(previewLoop);
     requestAnimationFrame(handLoop);
     gazeLoop();
@@ -2917,11 +2950,12 @@ body.is-landing > .hud{
     paletteEl.classList.add('is-open');
     btnPalette.classList.add('is-active');
     btnPalette.setAttribute('aria-expanded', 'true');
-    toast('拇指朝左 / 右选色 · 朝上确认');
+    toast('拇指朝上 / 下选色 · 握拳 2 秒确认');
   }
 
   function closePalette() {
     state.paletteOpen = false;
+    real.paletteFistHold = null;
     state.highlightedIndex = -1;
     paletteEl.classList.remove('is-open');
     btnPalette.classList.remove('is-active');
@@ -3173,10 +3207,9 @@ body.is-landing > .hud{
     document.body.appendChild(tip);
 
     const DOCK = {
-      radius: 170,      // 联动半径（px）
+      radius: 150,      // 联动半径（px，欧氏距离）
       maxGrowth: 0.42,  // 中心处放大 42%
       maxLift: 14,      // 中心处上浮（px）
-      rowTol: 90,       // 换行保护：纵向超过该距离的按钮不参与联动
       ease: 0.24        // 每帧插值系数
     };
 
@@ -3208,10 +3241,9 @@ body.is-landing > .hud{
         if (px !== null && !el.classList.contains('is-disabled')) {
           const cx = el.offsetLeft + el.offsetWidth / 2;
           const cy = el.offsetTop + el.offsetHeight / 2;
-          if (Math.abs(y - cy) <= DOCK.rowTol) {
-            // Aceternity 的线性映射：中心满格，±radius 处衰减为 0
-            target = Math.max(0, 1 - Math.abs(x - cx) / DOCK.radius);
-          }
+          // 侧栏为 2 列网格：用欧氏距离联动，横竖布局都适用
+          const dist = Math.hypot(x - cx, y - cy);
+          target = Math.max(0, 1 - dist / DOCK.radius);
         }
 
         const prev = Number(el.dataset.dockF || 0);
@@ -3279,11 +3311,13 @@ body.is-landing > .hud{
     setTimeout(syncSize, 160);
 
     toast('已进入画板 · 移动鼠标或用注视控制笔尖');
+    void startReal();
   }
 
   function exitBoard() {
     if (!boardActive) return;
     boardActive = false;
+    real.paletteFistHold = null;
     exitAcc = 0;
     lastModeAt = performance.now();
 
@@ -3311,7 +3345,7 @@ body.is-landing > .hud{
   window.addEventListener('wheel', (e) => {
     if (!boardActive) return;
     if (performance.now() - lastModeAt < 800) { exitAcc = 0; return; }
-    if (calibOverlay.open) return;
+    if (calibOverlay.open || e.target.closest?.('.side')) return;
     if (e.deltaY < 0) {
       exitAcc += Math.min(-e.deltaY, 140);
       if (exitAcc >= EXIT_WHEEL) exitBoard();
@@ -3324,7 +3358,7 @@ body.is-landing > .hud{
 
   // Esc：画板里回封面；指南里回封面
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || calibOverlay.open) return;
     if (boardActive) { exitBoard(); return; }
     if (deckEl.scrollTop < deckEl.clientHeight * 0.6) deckEl.scrollTop = coverTop();
   });
