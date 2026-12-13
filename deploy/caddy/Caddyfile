@@ -1,0 +1,199 @@
+# 生产 Caddyfile 源文件（alexiax.com）
+#
+# 安装/校验：
+#   bash scripts/deploy-caddy.sh check   # 对比服务器与仓库
+#   bash scripts/deploy-caddy.sh apply   # 备份 → 上传 → validate → reload
+#
+# 注意：
+# - 全局 header {} 会覆盖同名 matcher 头的值；顺序/作用域改错会静默失效。
+# - encode @matcher 与全局 encode 并存时不生效，预压缩统一走
+#   file_server { precompressed zstd gzip }。
+# - /air-controller 的 CSP / Permissions-Policy 必须保留，摄像头与 WASM 依赖它。
+# - 改完必须 caddy validate；本文件同时管理同机其他站点，不要只粘贴片段。
+
+alexiax.com, www.alexiax.com {
+	root * /var/www/alexiax
+	encode zstd gzip
+        @webAssets path / /index.html /twin/* /jarvis/* /air-controller/*
+        header @webAssets Cache-Control "no-cache"
+
+	# 视线引擎大资产：模型走压缩；wasm/模型缓存 7 天，避免每次进入重复下载
+	@gazeAssets path /air-controller/draw/vendor/vision/* /air-controller/shared/gaze/models/*
+	header @gazeAssets >Cache-Control "public, max-age=604800"
+
+	# 全站共用响应头
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	# 1. 严禁公网直接访问数据库、后端源码、脚本、虚拟环境、部署配置与隐藏文件
+	#    必须使用 handle @forbidden 包裹 respond（Caddy 中 handle 优先级高于裸 respond）
+	@forbidden {
+		path /var /var/* /server /server/* /scripts /scripts/* /deploy /deploy/* /.venv /.venv/* /requirements.txt /.* /data/seed_courses*.json
+	}
+	handle @forbidden {
+		respond 404
+	}
+
+	# 除 /air-controller 外维持原相机策略（互斥匹配，避免与 @air 冲突）
+	@notAir not path /air-controller /air-controller/*
+	header @notAir Permissions-Policy "camera=(), microphone=(self), geolocation=(), interest-cohort=()"
+
+	# 第一界面：单独策略，放行语音（ElevenLabs WS）与本机桥接
+	@landing {
+		path /jarvis /jarvis/*
+		not path /jarvis/app /jarvis/app/*
+	}
+	header @landing {
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'none'; base-uri 'self'; form-action 'self'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' blob:; connect-src 'self' wss://alexiax.com wss://*.elevenlabs.io https://*.elevenlabs.io http://127.0.0.1:8123 http://localhost:8123; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; frame-ancestors 'none'"
+	}
+
+	# 主站沿用原有策略（不再覆盖 /jarvis 第一界面）
+	@notWorkbench {
+		not path /jarvis /jarvis/*
+	}
+	header @notWorkbench {
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'none'; base-uri 'self'; form-action 'self'; img-src 'self' data:; media-src 'self' blob: data:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'"
+	}
+
+	# 隔空控制器：iframe 模块 + 摄像头 + WASM
+	@air path /air-controller /air-controller/*
+	header @air {
+		X-Frame-Options SAMEORIGIN
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' 'unsafe-eval' blob: https://cdn.jsdelivr.net; connect-src 'self' http://127.0.0.1:8899 http://localhost:8899 https://cdn.jsdelivr.net https://tfhub.dev https://www.kaggle.com https://storage.googleapis.com; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; frame-ancestors 'self'"
+	}
+
+	# Streamlit 工作台：允许同源组件、资源和本站 WebSocket
+	@workbench path /jarvis/app /jarvis/app/*
+	header @workbench {
+		X-Frame-Options SAMEORIGIN
+		Content-Security-Policy "default-src 'none'; base-uri 'self'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' blob:; connect-src 'self' wss://alexiax.com wss://www.alexiax.com; worker-src 'self' blob:; frame-src 'self' blob:; media-src 'self' data: blob:; object-src 'none'; frame-ancestors 'self'"
+	}
+
+	@dl path /dl/*
+	header @dl Content-Disposition "attachment"
+
+	@badMessageOrigin {
+		method POST
+		not {
+			header Origin https://alexiax.com
+			header Origin https://www.alexiax.com
+		}
+	}
+
+	# 正则区分大小写，只处理 /Jarvis，不会反复重定向小写地址
+	@jarvisCase path_regexp jarvisCase ^/Jarvis(/.*)?$
+
+	route {
+		# 兼容当前第一界面按钮，保留子路径及查询参数
+		redir @jarvisCase /jarvis{re.jarvisCase.1}?{query} 308
+		redir /jarvis /jarvis/?{query} 308
+		redir /jarvis/app /jarvis/app/?{query} 308
+		@wbSlash path_regexp wbSlash ^/jarvis/app/(.+)/$
+		redir @wbSlash /jarvis/app/{re.wbSlash.1}?{query} 308
+
+		# 原有留言接口
+		handle /api/messages {
+			route {
+				respond @badMessageOrigin "Messages must be submitted from this website." 403
+
+				reverse_proxy 127.0.0.1:8766 {
+					header_up Host 127.0.0.1:8766
+					header_up Origin http://127.0.0.1:8766
+				}
+			}
+		}
+
+		# 语音网关：必须排在 handle_path /jarvis/* 之前
+		handle /jarvis/voice/* {
+			reverse_proxy 127.0.0.1:8770
+		}
+
+		# 工作台：保留 /jarvis/app 前缀（精确路径与子路径都反代）
+		handle /jarvis/app {
+			reverse_proxy 127.0.0.1:8501
+		}
+		handle /jarvis/app/* {
+			reverse_proxy 127.0.0.1:8501
+		}
+
+		# 第一界面：剥离 /jarvis 后映射到静态目录
+		handle_path /jarvis/* {
+			root * /opt/jarvis-scientist/web/landing
+			file_server
+		}
+
+		# 隔空控制器静态站点（子目录）
+		redir /air-controller /air-controller/ 308
+		handle /air-controller/* {
+			file_server {
+				precompressed zstd gzip
+			}
+		}
+
+		# Digital Twin
+		redir /twin /twin/
+		handle /twin-api/* {
+			reverse_proxy 127.0.0.1:8001 {
+                            flush_interval -1
+                        }
+		}
+
+		# 其余请求继续访问原有主站
+		handle {
+			file_server
+		}
+	}
+
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MB
+			roll_keep 10
+		}
+		format console
+	}
+}
+
+algoquest.alexiax.com {
+	encode zstd gzip
+
+	header {
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# 1. 严禁公网直接访问数据库、后端源码、脚本、虚拟环境、部署配置与隐藏文件
+	#    必须使用 handle @forbidden 包裹 respond（Caddy 中 handle 优先级高于裸 respond）
+	@forbidden {
+		path /var /var/* /server /server/* /scripts /scripts/* /deploy /deploy/* /.venv /.venv/* /requirements.txt /.* /data/seed_courses*.json
+	}
+	handle @forbidden {
+		respond 404
+	}
+
+	# 2. 反向代理后端 API 至本地 FastAPI / Uvicorn
+	handle /api/* {
+		reverse_proxy 127.0.0.1:9000 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# 3. 静态托管前端文件
+	handle {
+		root * /opt/algoquest
+
+		@nocache path /data/*.json /css/* /js/*
+		header @nocache Cache-Control "no-cache"
+
+		file_server
+	}
+}

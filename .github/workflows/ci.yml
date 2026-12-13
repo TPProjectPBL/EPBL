@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: 单测 / 语法
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Benchmark 单测
+        run: node --test benchmark/__tests__/*.test.mjs
+
+      - name: 工作台语法检查
+        run: |
+          for f in workbench/app.js workbench/gaze-host.js; do
+            node --check "$f"
+          done
+
+  e2e:
+    name: 工作台 E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装 Playwright
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: 跑 E2E（新访客 / 单次下载 / 取消）
+        env:
+          E2E_BROWSER: chromium
+        run: python scripts/e2e/run_e2e.py

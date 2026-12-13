@@ -1267,6 +1267,7 @@
     pause: pauseCalib,
     ensureCamera,
     ensureEngine,
+    warmEngine: ensureEngineWarm,
     ensureGesture,
     startInference,
     stopInference,
