@@ -18,6 +18,9 @@ const NAV_LABELS = {
   releases: '下载',
 };
 const FRAME_ALLOW = 'camera; microphone; fullscreen; autoplay; clipboard-write; display-capture';
+// iframe 模块页的 cache-buster：升级后必须 bump，强制浏览器重拉 index.html，
+// 否则模块内部改了资源版本号也会被缓存的旧 HTML 挡住（演示模式按钮看不到即此因）。
+const FRAME_V = '20261214c';
 
 const state = {
   groups: [],
@@ -291,7 +294,9 @@ function activate(mod, { force = false } = {}) {
   frame.className = 'frame';
   frame.title = mod.name;
   frame.setAttribute('allow', mod.standaloneUrl ? 'camera' : FRAME_ALLOW);
-  frame.src = mod.standaloneUrl || mod.path;
+  const frameUrl = mod.standaloneUrl || mod.path;
+  // 附加 cache-buster：独立模块用独立服务时保留它的 query，本地相对路径直接追加。
+  frame.src = frameUrl + (frameUrl.includes('?') ? '&' : '?') + 'wbv=' + FRAME_V;
 
   let settled = false;
   const slow = setTimeout(() => {
