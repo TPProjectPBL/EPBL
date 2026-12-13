@@ -22,6 +22,12 @@ python3 scripts/e2e/run_e2e.py --browser chromium
 
 macOS 已装 Chrome 时可直接跑 `python3 scripts/e2e/run_e2e.py`（默认 `chrome`）。
 
+模型不入 git，首次先取一次（CI 也会自动执行）：
+
+```bash
+bash scripts/fetch-gaze-model.sh
+```
+
 脚本会自动在随机端口启动 `scripts/serve.py`；也可以复用正在跑的服务：
 
 ```bash

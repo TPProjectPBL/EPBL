@@ -41,6 +41,9 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
 
+      - name: 下载视线模型（模型不入 git）
+        run: bash scripts/fetch-gaze-model.sh
+
       - name: 跑 E2E（新访客 / 单次下载 / 取消）
         env:
           E2E_BROWSER: chromium
